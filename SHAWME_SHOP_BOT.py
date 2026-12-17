@@ -109,8 +109,8 @@ PAYMENT_PROOFS_LINK = ""  # Add the proof channel from Admin Panel
 API_URL = "https://adminshops.com/api/v1"
 ADMINSHOPS_API_KEY = os.getenv("ADMINSHOPS_API_KEY", "").strip()
 # Passed only to supervised child processes so linked child plans can fulfil from the main store API.
-MAIN_BOT_ADMINSHOPS_API_KEY = os.getenv("MAIN_BOT_ADMINSHOPS_API_KEY", "").strip()
-DEFAULT_API_KEY = ADMINSHOPS_API_KEY
+MAIN_BOT_ADMINSHOPS_API_KEY = os.getenv("MAIN_BOT_ADMINSHOPS_API_KEY", ADMINSHOPS_API_KEY).strip()
+DEFAULT_API_KEY = os.getenv("ADMINSHOPS_API_KEY", "").strip()
 
 DEFAULT_FAMPAY_UPI = "samiranbhuyan@fam"
 DEFAULT_FAMPAY_API_KEY = os.getenv("FAMGATEWAY_API_KEY", "").strip()
