@@ -77,7 +77,7 @@ from telegram.ext import (
 # ---------------------------------------------------------
 def load_bot_token():
     """Read the token from the environment or a private local file."""
-    token = os.getenv("BOT_TOKEN", "9188471328:AAF-71tPqrYYpoKIJ5ACAx5JeXAr2RGDBBQ").strip()
+    token = os.getenv("BOT_TOKEN", "").strip()
     if not token:
         token_file = Path(__file__).resolve().with_name("bot_token.txt")
         if token_file.is_file():
@@ -89,7 +89,7 @@ ADMIN_ID =   7062424671 # Fixed SHAWME SHOP BOT owner ID
 DEFAULT_ADMIN_USERNAME = "@devheroo"  # SHAWME owner/support username
 
 # --- GROUP NOTIFICATION SETTINGS ---
-GROUP_ID = # Private detailed logs group
+GROUP_ID = 0  # Private detailed logs group; configure through the admin panel
 GROUP_LINK = ""
 PURCHASE_GROUP_ID = 0  # Set the proof channel from Admin Panel
 GROUP_PROOF_PHOTO = ""  # Add a proof photo/link from Admin Panel if needed
@@ -108,6 +108,8 @@ PAYMENT_PROOFS_LINK = ""  # Add the proof channel from Admin Panel
 # ---------------------------------------------------------------
 API_URL = "https://adminshops.com/api/v1"
 ADMINSHOPS_API_KEY = os.getenv("ADMINSHOPS_API_KEY", "").strip()
+# Passed only to supervised child processes so linked child plans can fulfil from the main store API.
+MAIN_BOT_ADMINSHOPS_API_KEY = os.getenv("MAIN_BOT_ADMINSHOPS_API_KEY", "").strip()
 DEFAULT_API_KEY = ADMINSHOPS_API_KEY
 
 DEFAULT_FAMPAY_UPI = "samiranbhuyan@fam"
@@ -3092,7 +3094,7 @@ def _child_main_offer(m, main_plan):
     manual = bool(m.execute("SELECT 1 FROM keys WHERE product_pid=? AND duration=? LIMIT 1",(p[0],p[1])).fetchone())
     settings = dict(m.execute("SELECT key,value FROM settings WHERE key IN ('manual_only_mode','store_api_key')").fetchall())
     variant = str(p[5] or product[2] or '').strip()
-    api_ready = settings.get('manual_only_mode','0') != '1' and variant.isdigit() and bool(ADMINSHOPS_API_KEY)
+    api_ready = settings.get('manual_only_mode','0') != '1' and variant.isdigit() and bool(MAIN_BOT_ADMINSHOPS_API_KEY if IS_CHILD_BOT else ADMINSHOPS_API_KEY)
     return p, wholesale, manual, api_ready, variant, settings
 
 
@@ -3171,9 +3173,11 @@ def import_main_products(pids=None):
                                  (pid,name,desc,emoji))
                     n_prod += 1
                 else:
-                    conn.execute("UPDATE products SET name=?, description=?, "
+                    # Re-imports must not overwrite a child owner's local product edits.
+                    # Main catalogue metadata is copied on first import; local names/descriptions stay local.
+                    conn.execute("UPDATE products SET "
                                  "emoji_id=CASE WHEN COALESCE(emoji_id,'')='' THEN ? ELSE emoji_id END "
-                                 "WHERE pid=?", (name,desc,emoji,pid))
+                                 "WHERE pid=?", (emoji,pid))
                 for main_id, _pid, dur, remote, price, res in source_plans:
                     linked = conn.execute('SELECT id FROM plans WHERE main_plan_id=?', (main_id,)).fetchone()
                     if linked:
@@ -3250,7 +3254,7 @@ def _child_buy_from_main(user_id, plan_id, prod_name, plan_duration, cost, usdt_
                 key=str(keyrow[1]);source='Main Manual Stock'
             else:
                 # Keep the main write lock to serialize concurrent purchases by this owner.
-                ok,key=_child_main_api_buy(variant,ADMINSHOPS_API_KEY,order_id)
+                ok,key=_child_main_api_buy(variant,MAIN_BOT_ADMINSHOPS_API_KEY,order_id)
                 if not ok:
                     return False,'❌ Main Bot API purchase failed. No wallet was charged. Contact seller.',f'⚠️ API purchase for {prod_name} ({plan_duration}) failed: {key}'
                 source='Main API Purchase'
@@ -14871,6 +14875,7 @@ def _child_env(bid, token, admin, username):
         'CHILD_BOT_USERNAME': username or '',
         'MAIN_BOT_USERNAME': get_setting('bot_public_username', '') or '',
         'MAIN_BOT_NOTIFY_TOKEN': BOT_TOKEN,
+        'MAIN_BOT_ADMINSHOPS_API_KEY': ADMINSHOPS_API_KEY,
         'MAIN_BOT_OWNER_ID': str(ADMIN_ID),
         'AUTO_BACKUP_DIR': str(CHILD_DIR / f'backups_{bid}'),
         'PYTHONUNBUFFERED': '1',
